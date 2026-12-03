@@ -1,0 +1,24 @@
+name: Assemble ShiciLab download
+on:
+  push:
+    branches: [shicilab-qwen15]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify and publish the original archive on the delivery branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git clone --quiet --depth 1 --branch shicilab-qwen15 "https://github.com/$GITHUB_REPOSITORY.git" package
+          cd package
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cat ShiciLab.zip.part1 ShiciLab.zip.part2 > ShiciLab.zip
+          echo '8c655c7216add79fa0d85a171e64b92b72069f6f394df4754bada38d21f24f68  ShiciLab.zip' | sha256sum -c -
+          jq -n --rawfile encoded <(base64 -w0 ShiciLab.zip) '{message:"Publish verified ShiciLab.zip",branch:"shicilab-qwen15",content:$encoded}' > "$RUNNER_TEMP/shici.json"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/ShiciLab.zip" --input "$RUNNER_TEMP/shici.json" --jq .content.sha
